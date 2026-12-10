@@ -122,7 +122,7 @@ netlify/functions/  lastfm.ts
 - The presence island uses `transition:persist`. The theme script re-runs on `astro:after-swap`.
 
 ### Theme and font switcher (pencil icon, top right)
-- Themes: light, dark, cream, navy, sage, each a `[data-theme]` block of CSS variables.
+- Themes: several, each a `[data-theme]` block of CSS variables. The final palette and names are still to be designed (the prototype's are placeholders).
 - Fonts: Gabarito (default) and Lexend ("easier reading"), self-hosted.
 - The choice is saved in `localStorage` and applied by a blocking inline `<head>` script before first paint, so there's no flash. With nothing saved, fall back to `prefers-color-scheme`.
 
@@ -195,19 +195,50 @@ netlify/functions/  lastfm.ts
 
 ## 6. Getting started: Astro setup and the navbar
 
-Written so you can do this yourself. Versions checked 2026-12-10: `astro` 7.5.0, `create-astro` 5.3.3, `@astrojs/react` 7.1.10. Astro moves fast, so check https://docs.astro.build when an API here doesn't match.
+Written so you can do this yourself. Checked against the Astro docs on 2026-12-10: `astro` 7.5.0, `create-astro` 5.3.3, `@astrojs/react` 7.1.10, `pnpm` 12.28.0. When something doesn't match, https://docs.astro.build wins.
 
-### 6.1 Node
+### 6.0 What the design is (layout and behaviour, not code)
 
-Astro 7 needs **Node ≥ 22.23.4**; your fnm default is 22.13.1. Use Node 24 (LTS):
+The Claude Design prototype (https://claude.ai/artifact/PVJNjMJEabFyyEiYAEecGc) is a reference for **layout and behaviour only**. Its code, colours and theme names are rough and will be thrown away.
+
+- **Layout:** a single centred column (about 860px wide) with generous spacing, separated by thin hairline rules.
+- **Light theme:** a soft pastel gradient glow and subtle film grain behind the content. Photo-heavy sections (Generative, Art, bento) sit on a plain band so images aren't tinted.
+- **Navbar:** sticky.
+  - Left: the logo, a small **security camera** whose lens follows the cursor, then "vanaj.io".
+  - Middle: section links (Work, Projects, Sketches, Art, Recipes) that scroll to sections on the home page.
+  - Right: a pencil button that opens the theme and font popover.
+  - It gains a background or border once the page has scrolled.
+- **Camera logo:**
+  - The lens follows the cursor, eased and clamped. When the cursor leaves the window, it slowly pans left and right on its own.
+  - Hovering shows a tooltip with a rotating "fact about your visit": others online, time on page, visit count, cursor distance, and a couple of extras after about 90 seconds.
+  - Clicking opens a panel: cursor position, distance travelled, time on page, times visited, visitors online, and a "Disable camera" button. That button turns off the tracking and the stats, and the choice is remembered. No real camera is involved.
+- **Theme/font popover:** a row of theme swatches with the current theme's name under it, then font cards ("Gabarito, default" and "Lexend, easier reading"). Choices are remembered.
+- **Page order:**
+  1. Hero: name, location, GitHub/Behance/Email pills, three overlapping circular photos, bio.
+  2. Work timeline: company logo, role, dates, description, with **dotted lines between jobs**. One dot is coloured and starts the snake game.
+  3. Projects (cards), with "see all".
+  4. Code sketches (compact list), with "see all".
+  5. Generative.
+  6. Art.
+  7. Recipes (cookbook-style), with "see all".
+  8. Photo bento grid.
+  9. Colophon and "Listening" (Last.fm), side by side.
+  10. A quote.
+  11. Footer, which also gets the archive picker.
+- **"See all":** opens a full page with the same title, morphing via view transitions.
+
+The prototype shows several layout variants per section; the ones it settled on are Projects "Cards", Sketches "Compact" and Recipes "Cookbook". The design is still open to change.
+
+### 6.1 Node and pnpm
+
+Astro needs **Node ≥ 22.23.4** (odd-numbered versions like 23 and 25 aren't supported). Your fnm default is 22.13.1, so switch to Node 24:
 
 ```sh
 fnm install 24 && fnm default 24
+npm i -g pnpm@latest            # global installs are per Node version, so reinstall pnpm under 24
 cd ~/Desktop/github/vanaj.io-new
-echo "24" > .node-version     # fnm --use-on-cd picks this up
+echo "24" > .nvmrc              # fnm --use-on-cd reads it; so does Netlify
 ```
-
-In `netlify.toml`, set `NODE_VERSION = "24"` (step 6.3).
 
 ### 6.2 Clear out the Vue site (on `next` only)
 
@@ -215,7 +246,7 @@ In `netlify.toml`, set `NODE_VERSION = "24"` (step 6.3).
 
 ```sh
 cd ~/Desktop/github/vanaj.io-new
-git switch next      # double-check you're on next
+git branch --show-current       # must print: next
 git rm -r --quiet src public functions redirects package.json package-lock.json .eslintrc.js
 rm -rf node_modules dist functions-build
 git commit -m "Remove Vue site (archived on the v4 branch)"
@@ -225,120 +256,182 @@ Keep `LICENSE`, `README.md`, `.gitignore`, `netlify.toml` and `docs/`.
 
 Bring back `redirects/apps.json` later (`git show master:redirects/apps.json`): it becomes the typed apps data file.
 
-### 6.3 Scaffold Astro
+### 6.3 Scaffold Astro (in place)
 
-`create-astro` wants an empty folder, so scaffold into a temporary one and move the files across:
+Tested on 2026-12-10: `create-astro` happily scaffolds into a non-empty folder. With pnpm there's **no `--`** before flags.
 
 ```sh
-cd ~/Desktop/github
-npm create astro@latest astro-tmp -- --template minimal --no-install --no-git --skip-houston
-rsync -a --exclude .git astro-tmp/ vanaj.io-new/ && rm -rf astro-tmp
-cd vanaj.io-new
-npm install
-npx astro add react          # React islands; answer yes to the prompts
-npm run dev                  # http://localhost:4321
+cd ~/Desktop/github/vanaj.io-new
+pnpm create astro@latest . --template minimal --no-git --install
+git status && git diff          # it writes its own README.md and .gitignore; merge in anything you want to keep
+pnpm astro add react            # adds @astrojs/react, react, react-dom and the tsconfig JSX settings
+pnpm dev                        # http://localhost:4321
 ```
 
+What it creates: `astro.config.mjs`, `tsconfig.json` (extends `astro/tsconfigs/strict`), `package.json` (with `"engines": { "node": ">=22.23.4" }`), `src/pages/index.astro`, `public/`, `.vscode/`, and `AGENTS.md`. Keep `AGENTS.md`.
+
 Then:
-- Merge `.gitignore` if the template's overwrote yours (keep `node_modules`, `dist`, `.astro`, `.env`).
-- **No Netlify adapter.** The site is static, and Netlify Functions live in `netlify/functions/`, independent of Astro.
+- Add `"packageManager": "pnpm@12.28.0"` to `package.json` so Netlify and anyone else use the same pnpm.
+- **No Netlify adapter.** Astro is static by default. Functions live in `netlify/functions/`, independent of Astro.
 - Replace `netlify.toml` with:
 
   ```toml
   [build]
-    command = "npm run build"
+    command = "pnpm build"
     publish = "dist"
     functions = "netlify/functions"
-
-  [build.environment]
-    NODE_VERSION = "24"
   ```
 
-- Commit, then push `next`. The preview deploys to `next--vanajmoorthy.netlify.app`; production is unaffected.
+  Netlify reads the Node version from `.nvmrc`.
+- Commit and push `next`. The preview deploys to `next--vanajmoorthy.netlify.app`; production is unaffected.
 
-### 6.4 Folders to create
+### 6.4 Project structure
+
+From the Astro docs:
+- **Required:** `src/pages/` (it creates the routes), `public/` and `package.json`.
+- **Convention only:** `src/components/`, `src/layouts/`, `src/styles/`.
+- **`public/`:** copied as-is with no processing. Use it for favicon, robots.txt and PDFs.
+- **Images:** keep them in `src/` so they get optimised.
+- **v7 reserved files:** `src/fetch.ts` (advanced routing) and `src/middleware.ts`. Don't name anything else that.
 
 ```
 src/
-  styles/tokens.css        CSS variables per theme
-  styles/global.css        reset, base type, imports tokens
-  layouts/Base.astro       <html>, head, theme script, <ClientRouter />, <Nav />, <slot />
-  components/ui/           small reusable pieces (IconButton, Popover, Pill)
-  components/nav/          Nav.astro, Logo (eye), ThemePanel
-  pages/index.astro        uses Base
+  pages/                 index.astro, projects.astro, sketches.astro, generative.astro, art.astro, music.astro, recipes/[id].astro
+  layouts/               Base.astro (html shell, head, theme script, <ClientRouter />, Nav, Footer), ListPage.astro
+  components/
+    ui/                  small reusable pieces: Pill, IconButton, Popover, SectionHeader (title + "see all"), Card, Carousel
+    nav/                 Nav.astro, CameraLogo.tsx, ThemePanel.tsx
+    sections/            Hero, Work, Projects, Sketches, Generative, Art, Music, Recipes, Bento, Listening, Colophon, Quote, Footer
+  content/               the data: projects.yaml, work.yaml, music.yaml, recipes/*.md (art.json and photos.json are generated)
+  content.config.ts      collections + Zod schemas
+  data/                  nav.ts, apps.ts (typed lists that aren't content collections)
+  lib/                   plain TS helpers (presence store, telemetry, date formatting)
+  styles/                tokens.css (theme variables), global.css (reset + base type)
+  assets/                images that Astro should optimise (icons, work logos, portraits)
+netlify/functions/       lastfm.ts
+scripts/                 build-redirects.ts, sync-recipes, fetch-photos, behance-export
+public/                  favicon, resume.pdf, og-image.png, _redirects (generated)
 ```
 
-Path aliases: in `tsconfig.json` set `"compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } }` so imports read `@/components/...`.
+**Aliases**, per the docs (no `baseUrl` needed). In `tsconfig.json`:
 
-### 6.5 Themes and fonts first (the nav depends on them)
+```json
+{
+  "compilerOptions": {
+    "paths": {
+      "@components/*": ["./src/components/*"],
+      "@layouts/*": ["./src/layouts/*"],
+      "@lib/*": ["./src/lib/*"],
+      "@assets/*": ["./src/assets/*"],
+      "@styles/*": ["./src/styles/*"]
+    }
+  }
+}
+```
 
-1. **`tokens.css`:** one block per theme. Components only ever use the variables, never raw colours.
+Merge this into the generated file rather than replacing it; `astro add react` also adds `jsx` settings there.
 
-   ```css
-   :root, [data-theme="light"] { --bg: #f7f4f5; --fg: #1b1b1b; --muted: #8a8a8a; --surface: #fff; --border: #e6e2e3; --accent: #1da7ea; }
-   [data-theme="dark"]  { --bg: #161616; --fg: #f2f2f2; /* … */ }
-   [data-theme="cream"] { /* … */ }
-   [data-theme="navy"]  { /* … */ }
-   [data-theme="sage"]  { /* … */ }
-   [data-font="gabarito"] { --font-body: "Gabarito", system-ui, sans-serif; }
-   [data-font="lexend"]   { --font-body: "Lexend", system-ui, sans-serif; }
+**Rule of thumb:** an `.astro` component unless it needs state or event handlers in the browser; then a React `.tsx` island with a `client:*` directive. Most of this site is `.astro`.
+
+### 6.5 Styling, fonts and themes (the nav depends on them)
+
+1. **CSS approach (from the docs):**
+   - `<style>` in `.astro` files is **scoped by default**; use it for component styles.
+   - Global CSS goes in one file, imported first in the layout frontmatter: `import '@styles/global.css';`.
+   - `<style is:global>` is for rare exceptions.
+2. **Tokens:**
+   - `tokens.css` holds the colour, radius, spacing and type variables, with one `[data-theme="..."]` block per theme. Components only use the variables.
+   - The final palette and theme names are still to be designed; start with `light` and `dark`, and add the rest later.
+3. **Fonts: the built-in Fonts API** (stable since Astro 6). In `astro.config.mjs`:
+
+   ```js
+   import { defineConfig, fontProviders } from 'astro/config';
+   import react from '@astrojs/react';
+
+   export default defineConfig({
+     integrations: [react()],
+     fonts: [
+       { provider: fontProviders.fontsource(), name: 'Gabarito', cssVariable: '--font-gabarito', weights: [400, 500, 600, 700] },
+       { provider: fontProviders.fontsource(), name: 'Lexend', cssVariable: '--font-lexend', weights: [400, 500, 600, 700] },
+     ],
+   });
    ```
 
-   Take the exact colours from the Figma / Claude Design file.
+   In `Base.astro`'s `<head>`:
 
-2. **Fonts:** self-host Gabarito and Lexend. Either use Astro's built-in Fonts API (check the docs for its current config), or `npm i @fontsource-variable/gabarito @fontsource-variable/lexend` and import both in `global.css`.
+   ```astro
+   ---
+   import { Font } from 'astro:assets';
+   ---
+   <Font cssVariable="--font-gabarito" preload />
+   <Font cssVariable="--font-lexend" />
+   ```
 
-3. **No-flash theme script:** in `Base.astro`'s `<head>`, a blocking inline script that runs before paint:
+   In `tokens.css`: `[data-font="gabarito"] { --font-body: var(--font-gabarito); }` and `[data-font="lexend"] { --font-body: var(--font-lexend); }`.
+4. **No-flash theme script:** it must run before paint, so it's `is:inline` (unprocessed) in `<head>`. It re-applies on `astro:after-swap`, because ClientRouter swaps in a new `<html>` without re-running it.
 
    ```astro
    <script is:inline>
      const apply = () => {
-       const t = localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-       const f = localStorage.getItem('font') ?? 'gabarito';
-       document.documentElement.dataset.theme = t;
-       document.documentElement.dataset.font = f;
+       const root = document.documentElement;
+       root.dataset.theme = localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+       root.dataset.font = localStorage.getItem('font') ?? 'gabarito';
      };
      apply();
-     document.addEventListener('astro:after-swap', apply); // re-apply after view-transition navigations
+     document.addEventListener('astro:after-swap', apply);
    </script>
    ```
 
-4. **View transitions:** add `<ClientRouter />` (from `astro:transitions`) to `<head>` now, so the nav can be persisted across pages from the start.
+### 6.6 View transitions are built in
 
-### 6.6 The navbar
+Astro ships view transitions, so there's no library to add.
+- **Router:** put `<ClientRouter />` (from `astro:transitions`) in `Base.astro`'s `<head>`. Every internal link becomes an animated, SPA-style navigation, with graceful fallback in browsers that lack the native API.
+- **Morph the "see all" title:** give the section heading the same `transition:name` on both pages, e.g. `transition:name="title-projects"` on the home section title and on `/projects`'s `<h1>`. The same goes for each card (`transition:name={`project-${id}`}`) so cards fly into place. Each name can appear only once per page.
+- **Keep the nav alive:** `transition:persist` on the nav (and later the cursors island) so its state and sockets survive navigation.
+- **Animations:** `transition:animate` takes `fade` (default), `slide`, `none` or `initial`, or a custom one via `fade({ duration: '0.4s' })`.
+- **Scripts:**
+  - Bundled `<script>` tags run **once**, so put per-page setup in `document.addEventListener('astro:page-load', ...)`, which fires on first load and after every navigation.
+  - Use `astro:after-swap` for anything that must happen before paint.
+  - `data-astro-rerun` makes an inline script re-run on every navigation.
+- **Lifecycle order:** `astro:before-preparation`, `astro:after-preparation`, `astro:before-swap`, `astro:after-swap`, `astro:page-load`.
+- **Reduced motion:** honour it with `@media (prefers-reduced-motion: reduce)`.
 
-What the design shows:
-- **Left:** the eye logo plus "vanaj.io".
-- **Right:** section links (Projects, Sketches, Art, Recipes…) and a pencil button that opens the theme/font panel.
+### 6.7 The navbar
 
 Build it in this order, getting each step working before starting the next.
 
-1. **`Nav.astro` (static, no JS):** a `<header><nav>` with the logo link to `/` and a `<ul>` of links.
-   - Keep the links in one array, e.g. `src/data/nav.ts`: `[{ label: 'Projects', href: '/projects' }, …]`, so the footer can reuse it.
-   - Mark the current page with `aria-current="page"`: compare against `Astro.url.pathname`.
-   - On narrow screens, hide the links or let them scroll horizontally; the design is a single centred column.
-2. **Persist it:** in `Base.astro`, render `<Nav transition:persist />` so it doesn't re-render or flash between pages.
-3. **Theme panel (`ThemePanel.tsx`, React island):**
-   - Render it with `client:idle`. It's a button plus a popover:
-     - five theme swatches (radio-group semantics: `role="radiogroup"`, or real radio inputs)
-     - the theme name under them
-     - two font cards
-   - On change, set `document.documentElement.dataset.theme` and `localStorage`.
-   - Read the initial value from `document.documentElement.dataset` (the inline script already set it), not from `localStorage` directly, so the island and the page always agree.
-   - Close on Escape and on outside click, and move focus into the panel when it opens. The HTML `popover` attribute gives you outside-click and Escape for free: `<button popovertarget="theme-panel">` plus `<div id="theme-panel" popover>`.
-4. **Eye logo (`Eye.tsx`, React island, `client:load`):**
-   - An SVG with an iris circle and a pupil circle.
-   - On `pointermove` (on `window`), work out the angle from the eye's centre to the cursor, and move the pupil along it by at most about 30% of the iris radius. Throttle with `requestAnimationFrame`.
-   - Skip the movement when `prefers-reduced-motion` is set, and leave the pupil centred on touch devices.
-5. **Eye popover (after the presence prototype):**
-   - Clicking the eye opens a popover with: cursor position, distance travelled, time on page, times visited, visitors online, and the "Disable camera" toggle.
-   - Put the live numbers in a nanostore (`npm i nanostores @nanostores/react`), so the cursors island can share them later.
-   - "Disable camera" saves `localStorage.eye = 'off'` and hides the eye, the stats and the cursors.
+1. **`Nav.astro` (static, no JS yet):** `<header><nav>` with the logo link, the section links and the pencil button.
+   - Keep the links in `src/data/nav.ts`: `[{ label: 'Work', href: '/#work' }, …]`. Using `/#...` rather than `#...` makes them work from any page.
+   - Smooth scrolling: `html { scroll-behavior: smooth }`, with `scroll-margin-top` on sections equal to the nav height.
+   - Sticky: `position: sticky; top: 0`. For the "scrolled" look, a small script in `Nav.astro` toggles a class on scroll, set up inside `astro:page-load`.
+2. **Persist it:** in `Base.astro`, `<Nav transition:persist />`.
+3. **Theme panel (`ThemePanel.tsx`, `client:idle`):**
+   - Use the native popover: `<button popovertarget="theme-panel" aria-label="Customise appearance">` plus `<div id="theme-panel" popover>`. That gives outside-click and Escape handling for free.
+   - Theme swatches are radio inputs inside a `<fieldset>`, and so are the font cards.
+   - On change, set `document.documentElement.dataset.theme` or `.font` and `localStorage`.
+   - Read the initial values from `document.documentElement.dataset`, not `localStorage`, so the island agrees with what the inline script already applied.
+4. **Camera logo (`CameraLogo.tsx`, `client:load`):** an SVG or CSS camera with a lens and iris.
+   - On `pointermove`, aim the iris at the cursor, scaled by distance and clamped to a few px; ease it each frame with `requestAnimationFrame`.
+   - On `mouseleave` of the document, slowly pan back and forth.
+   - Leave it still for `prefers-reduced-motion` and on touch devices.
+5. **Camera tooltip and panel (later, after the presence prototype):**
+   - Visit telemetry goes in `src/lib/telemetry.ts`: start time, cursor distance, last position, and a visit count kept in `localStorage`, counted once per session.
+   - Live values go in a nanostore (`pnpm add nanostores @nanostores/react`), so the cursors island can share them.
+   - "Disable camera" saves the choice to `localStorage`, stops the tracking and blanks the stats.
 
 Check before moving on:
-- Reloading in every theme shows no flash.
+- Reloading in each theme shows no flash.
 - Keyboard only (Tab, Enter, Escape) can reach and work everything.
-- The nav doesn't flicker when navigating between pages.
+- The nav doesn't re-render or flicker between pages.
+
+### 6.8 Astro 7 gotchas (from the upgrade guides)
+
+- **Stricter compiler:** the Rust compiler is the default. Unclosed tags are errors, and invalid nesting (e.g. a `<div>` inside a `<p>`) is no longer silently fixed.
+- **Whitespace:** `compressHTML` defaults to `'jsx'`, so whitespace between inline elements disappears. Write `{" "}` where you need a space, or set `compressHTML: true`.
+- **Zod 4:** import `z` from `astro/zod`, not `astro:content`. `z.string().email()` is now `z.email()`.
+- **Content collections:** the config lives at `src/content.config.ts`, and every collection needs a loader (`glob()` or `file()` from `astro/loaders`).
+- **Removed APIs:** `Astro.glob()` is gone (use `import.meta.glob`), and so is `<ViewTransitions />` (use `<ClientRouter />`).
+- **Markdown:** the default processor is now Sätteri. Remark and rehype plugins need extra setup, so check the docs before adding any.
 
 ## Later: lnk.vanaj.io
 
