@@ -179,14 +179,166 @@ netlify/functions/  lastfm.ts
 
 ## 5. Build order
 
-1. Setup: create the `v4` and `next` branches, turn on branch deploys.
-2. Archive: rename v4 → v3, fix base paths and service workers, deploy the `v4` branch as its own Netlify site, check `/v1`–`/v4` on the current production site.
-3. Astro skeleton: tokens and themes, layout, nav, content collections, static sections from the design.
+1. ✅ Setup (2026-12-10):
+   - `v4` and `next` branches pushed from `master` at `861f808`.
+   - Netlify branch deploys on for `next` (preview at `next--vanajmoorthy.netlify.app`).
+2. Archive:
+   - ✅ GitHub repo `v4` renamed to `v3`; the old Gatsby repo is now `v3-old` (archived).
+   - ✅ Netlify sites: `v3-old-vanajmoorthy` (Gatsby), `v3-vanajmoorthy` (scooter; its repo link still says `vanajmoorthy/v4`, so relink it in the UI if builds fail), and a new `v4-vanajmoorthy` that deploys the `v4` branch of this repo.
+   - To do: fix base paths and service workers on `v3` and on the `v4` branch, add `v3` and `v4` to the redirects on `master`, check `/v1`–`/v4` on production.
+3. Astro skeleton (see section 6): tokens and themes, layout, nav, content collections, static sections from the design.
 4. List pages and view transitions.
 5. Interactive parts: Last.fm, eye, theme panel.
 6. Prototypes for the risky integrations: shared-album photos, Notes export, playhtml cursors.
 7. Media: Behance export to R2, then the Art section; Music carousel.
 8. Snake, polish, cutover (service worker kill switch, rotate the Last.fm key).
+
+## 6. Getting started: Astro setup and the navbar
+
+Written so you can do this yourself. Versions checked 2026-12-10: `astro` 7.5.0, `create-astro` 5.3.3, `@astrojs/react` 7.1.10. Astro moves fast, so check https://docs.astro.build when an API here doesn't match.
+
+### 6.1 Node
+
+Astro 7 needs **Node ≥ 22.23.4**; your fnm default is 22.13.1. Use Node 24 (LTS):
+
+```sh
+fnm install 24 && fnm default 24
+cd ~/Desktop/github/vanaj.io-new
+echo "24" > .node-version     # fnm --use-on-cd picks this up
+```
+
+In `netlify.toml`, set `NODE_VERSION = "24"` (step 6.3).
+
+### 6.2 Clear out the Vue site (on `next` only)
+
+`vanaj.io-new` is a git worktree on `next`; `vanaj.io` is `master`. Never do this in `vanaj.io`.
+
+```sh
+cd ~/Desktop/github/vanaj.io-new
+git switch next      # double-check you're on next
+git rm -r --quiet src public functions redirects package.json package-lock.json .eslintrc.js
+rm -rf node_modules dist functions-build
+git commit -m "Remove Vue site (archived on the v4 branch)"
+```
+
+Keep `LICENSE`, `README.md`, `.gitignore`, `netlify.toml` and `docs/`.
+
+Bring back `redirects/apps.json` later (`git show master:redirects/apps.json`): it becomes the typed apps data file.
+
+### 6.3 Scaffold Astro
+
+`create-astro` wants an empty folder, so scaffold into a temporary one and move the files across:
+
+```sh
+cd ~/Desktop/github
+npm create astro@latest astro-tmp -- --template minimal --no-install --no-git --skip-houston
+rsync -a --exclude .git astro-tmp/ vanaj.io-new/ && rm -rf astro-tmp
+cd vanaj.io-new
+npm install
+npx astro add react          # React islands; answer yes to the prompts
+npm run dev                  # http://localhost:4321
+```
+
+Then:
+- Merge `.gitignore` if the template's overwrote yours (keep `node_modules`, `dist`, `.astro`, `.env`).
+- **No Netlify adapter.** The site is static, and Netlify Functions live in `netlify/functions/`, independent of Astro.
+- Replace `netlify.toml` with:
+
+  ```toml
+  [build]
+    command = "npm run build"
+    publish = "dist"
+    functions = "netlify/functions"
+
+  [build.environment]
+    NODE_VERSION = "24"
+  ```
+
+- Commit, then push `next`. The preview deploys to `next--vanajmoorthy.netlify.app`; production is unaffected.
+
+### 6.4 Folders to create
+
+```
+src/
+  styles/tokens.css        CSS variables per theme
+  styles/global.css        reset, base type, imports tokens
+  layouts/Base.astro       <html>, head, theme script, <ClientRouter />, <Nav />, <slot />
+  components/ui/           small reusable pieces (IconButton, Popover, Pill)
+  components/nav/          Nav.astro, Logo (eye), ThemePanel
+  pages/index.astro        uses Base
+```
+
+Path aliases: in `tsconfig.json` set `"compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } }` so imports read `@/components/...`.
+
+### 6.5 Themes and fonts first (the nav depends on them)
+
+1. **`tokens.css`:** one block per theme. Components only ever use the variables, never raw colours.
+
+   ```css
+   :root, [data-theme="light"] { --bg: #f7f4f5; --fg: #1b1b1b; --muted: #8a8a8a; --surface: #fff; --border: #e6e2e3; --accent: #1da7ea; }
+   [data-theme="dark"]  { --bg: #161616; --fg: #f2f2f2; /* … */ }
+   [data-theme="cream"] { /* … */ }
+   [data-theme="navy"]  { /* … */ }
+   [data-theme="sage"]  { /* … */ }
+   [data-font="gabarito"] { --font-body: "Gabarito", system-ui, sans-serif; }
+   [data-font="lexend"]   { --font-body: "Lexend", system-ui, sans-serif; }
+   ```
+
+   Take the exact colours from the Figma / Claude Design file.
+
+2. **Fonts:** self-host Gabarito and Lexend. Either use Astro's built-in Fonts API (check the docs for its current config), or `npm i @fontsource-variable/gabarito @fontsource-variable/lexend` and import both in `global.css`.
+
+3. **No-flash theme script:** in `Base.astro`'s `<head>`, a blocking inline script that runs before paint:
+
+   ```astro
+   <script is:inline>
+     const apply = () => {
+       const t = localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+       const f = localStorage.getItem('font') ?? 'gabarito';
+       document.documentElement.dataset.theme = t;
+       document.documentElement.dataset.font = f;
+     };
+     apply();
+     document.addEventListener('astro:after-swap', apply); // re-apply after view-transition navigations
+   </script>
+   ```
+
+4. **View transitions:** add `<ClientRouter />` (from `astro:transitions`) to `<head>` now, so the nav can be persisted across pages from the start.
+
+### 6.6 The navbar
+
+What the design shows:
+- **Left:** the eye logo plus "vanaj.io".
+- **Right:** section links (Projects, Sketches, Art, Recipes…) and a pencil button that opens the theme/font panel.
+
+Build it in this order, getting each step working before starting the next.
+
+1. **`Nav.astro` (static, no JS):** a `<header><nav>` with the logo link to `/` and a `<ul>` of links.
+   - Keep the links in one array, e.g. `src/data/nav.ts`: `[{ label: 'Projects', href: '/projects' }, …]`, so the footer can reuse it.
+   - Mark the current page with `aria-current="page"`: compare against `Astro.url.pathname`.
+   - On narrow screens, hide the links or let them scroll horizontally; the design is a single centred column.
+2. **Persist it:** in `Base.astro`, render `<Nav transition:persist />` so it doesn't re-render or flash between pages.
+3. **Theme panel (`ThemePanel.tsx`, React island):**
+   - Render it with `client:idle`. It's a button plus a popover:
+     - five theme swatches (radio-group semantics: `role="radiogroup"`, or real radio inputs)
+     - the theme name under them
+     - two font cards
+   - On change, set `document.documentElement.dataset.theme` and `localStorage`.
+   - Read the initial value from `document.documentElement.dataset` (the inline script already set it), not from `localStorage` directly, so the island and the page always agree.
+   - Close on Escape and on outside click, and move focus into the panel when it opens. The HTML `popover` attribute gives you outside-click and Escape for free: `<button popovertarget="theme-panel">` plus `<div id="theme-panel" popover>`.
+4. **Eye logo (`Eye.tsx`, React island, `client:load`):**
+   - An SVG with an iris circle and a pupil circle.
+   - On `pointermove` (on `window`), work out the angle from the eye's centre to the cursor, and move the pupil along it by at most about 30% of the iris radius. Throttle with `requestAnimationFrame`.
+   - Skip the movement when `prefers-reduced-motion` is set, and leave the pupil centred on touch devices.
+5. **Eye popover (after the presence prototype):**
+   - Clicking the eye opens a popover with: cursor position, distance travelled, time on page, times visited, visitors online, and the "Disable camera" toggle.
+   - Put the live numbers in a nanostore (`npm i nanostores @nanostores/react`), so the cursors island can share them later.
+   - "Disable camera" saves `localStorage.eye = 'off'` and hides the eye, the stats and the cursors.
+
+Check before moving on:
+- Reloading in every theme shows no flash.
+- Keyboard only (Tab, Enter, Escape) can reach and work everything.
+- The nav doesn't flicker when navigating between pages.
 
 ## Later: lnk.vanaj.io
 
