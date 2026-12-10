@@ -126,8 +126,8 @@ netlify/functions/  lastfm.ts
 - Fonts: Gabarito (default) and Lexend ("easier reading"), self-hosted.
 - The choice is saved in `localStorage` and applied by a blocking inline `<head>` script before first paint, so there's no flash. With nothing saved, fall back to `prefers-color-scheme`.
 
-### Nav eye (logo)
-- The pupil follows the cursor, updated once per animation frame.
+### Camera logo (nav)
+- The lens/iris follows the cursor, updated once per animation frame (see 6.0 and 6.7).
 - Hover tooltip: "N other visitors on this site right now".
 - Click popover stats:
   - cursor position
@@ -265,8 +265,17 @@ cd ~/Desktop/github/vanaj.io-new
 pnpm create astro@latest . --template minimal --no-git --install
 git status && git diff          # it writes its own README.md and .gitignore; merge in anything you want to keep
 pnpm astro add react            # adds @astrojs/react, react, react-dom and the tsconfig JSX settings
+pnpm add -D typescript prettier prettier-plugin-astro   # editor support + formatting for .astro
 pnpm dev                        # http://localhost:4321
 ```
+
+Add `.prettierrc` so Prettier (and Neovim's format-on-save) can format `.astro` files:
+
+```json
+{ "plugins": ["prettier-plugin-astro"], "overrides": [{ "files": "*.astro", "options": { "parser": "astro" } }] }
+```
+
+Neovim already has Astro support (dotfiles commit `d18acc7`): filetype, `astro` LSP, Treesitter parser, and Prettier on save. The LSP needs the project's own `typescript` and `astro` installed, which is why `typescript` is in the line above.
 
 What it creates: `astro.config.mjs`, `tsconfig.json` (extends `astro/tsconfigs/strict`), `package.json` (with `"engines": { "node": ">=22.23.4" }`), `src/pages/index.astro`, `public/`, `.vscode/`, and `AGENTS.md`. Keep `AGENTS.md`.
 
